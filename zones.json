@@ -1,0 +1,168 @@
+[
+  {
+    "url": "https://cafef.vn/",
+    "viewport": {
+      "width": 1920,
+      "height": 1080
+    },
+    "zones": [
+      {
+        "name": "zone-Top",
+        "selector": "#zone-96"
+      },
+      {
+        "name": "zone-Right1",
+        "selector": "#zone-97"
+      },
+      {
+        "name": "zone-center1",
+        "selector": "#zone-101"
+      },
+      {
+        "name": "zone-Right2",
+        "selector": "#zone-514705"
+      }
+    ],
+    "name": "cafe"
+  },
+  {
+    "url": "https://cafebiz.vn/",
+    "viewport": {
+      "width": 1920,
+      "height": 1080
+    },
+    "zones": [
+      {
+        "name": "zone-Top",
+        "selector": "#zone-4285"
+      },
+      {
+        "name": "zone-Right1",
+        "selector": "#zone-4288"
+      },
+      {
+        "name": "zone-Right2",
+        "selector": "#zone-kv9nn4j1"
+      },
+      {
+        "name": "zone Steem1",
+        "selector": "#zone-485335"
+      }
+    ],
+    "name": "cafebiz"
+  },
+  {
+    "url": "https://vtv.vn/chinh-tri.htm",
+    "viewport": {
+      "width": 1920,
+      "height": 1080
+    },
+    "zones": [
+      {
+        "name": "zone-Top",
+        "selector": "#zone-m85osuxv"
+      },
+      {
+        "name": "zone-Right",
+        "selector": "#zone-lvqgro4q"
+      },
+      {
+        "name": "zone-Footer",
+        "selector": "#zone-kp9fdx2m"
+      }
+    ],
+    "name": "vtv"
+  },
+  {
+    "url": "https://afamily.vn/",
+    "viewport": {
+      "width": 1920,
+      "height": 1080
+    },
+    "zones": [
+      {
+        "name": "zone-Top",
+        "selector": "#zone-437"
+      },
+      {
+        "name": "zone-Right1",
+        "selector": "#zone-150"
+      },
+      {
+        "name": "zone-Right2",
+        "selector": "#zone-m0p1gq9k"
+      }
+    ],
+    "name": "afamily"
+  },
+  {
+    "url": "https://kenh14.vn/",
+    "viewport": {
+      "width": 1920,
+      "height": 1080
+    },
+    "zones": [
+      {
+        "name": "zone-Top",
+        "selector": "#zone-49"
+      },
+      {
+        "name": "zone-Right1",
+        "selector": "#zone-50"
+      },
+      {
+        "name": "zone-Right2",
+        "selector": "#zone-517053"
+      },
+      {
+        "name": "zone-Right3",
+        "selector": "#zone-253"
+      }
+    ],
+    "name": "kenh14"
+  },
+  {
+    "url": "https://genk.vn/",
+    "viewport": {
+      "width": 1920,
+      "height": 1080
+    },
+    "zones": [
+      {
+        "name": "zone-Top",
+        "selector": "#zone-57"
+      },
+      {
+        "name": "zone-Right1",
+        "selector": "#zone-59"
+      },
+      {
+        "name": "zone-Right2",
+        "selector": "#zone-m0q3bsjp"
+      }
+    ],
+    "name": "genk"
+  },
+  {
+    "url": "https://soha.vn/",
+    "viewport": {
+      "width": 1920,
+      "height": 1080
+    },
+    "zones": [
+      {
+        "name": "zone-Top",
+        "selector": "#zone-2238"
+      },
+      {
+        "name": "zone-Right1",
+        "selector": "#zone-2239"
+      },
+      {
+        "name": "zone-Right2",
+        "selector": "#zone-m0p2u6cg"
+      }
+    ],
+    "name": "soha"
+  }
+]

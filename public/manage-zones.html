@@ -1,0 +1,315 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Manage Zones</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    :root{--bd:#e5e7eb;--muted:#6b7280}
+    body{font-family:system-ui,Arial;margin:16px;color:#111827;background:#f9fafb}
+    h2{margin:8px 0 16px}
+    .layout{display:grid;grid-template-columns:320px 1fr;gap:16px}
+    .card{background:#fff;border-radius:8px;padding:16px;box-shadow:0 2px 6px rgba(0,0,0,0.06)}
+    .list-item{padding:10px;border-radius:6px;border:1px solid var(--bd);margin-bottom:8px;cursor:pointer}
+    .list-item.active{background:#eef2ff;border-color:#c7d2fe}
+    label{display:block;font-size:13px;color:var(--muted);margin-top:8px}
+    input[type=text], input[type=number], textarea, select{width:100%;padding:8px;margin-top:6px;border:1px solid var(--bd);border-radius:6px}
+    .small{font-size:13px;color:var(--muted)}
+    .zones{margin-top:12px;border-top:1px dashed var(--bd);padding-top:12px}
+    .zone-row{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+    .zone-row input{flex:1}
+    .btn{display:inline-block;padding:8px 12px;border-radius:6px;border:0;background:#111827;color:#fff;cursor:pointer}
+    .btn.secondary{background:#6b7280}
+    .actions{display:flex;gap:8px;margin-top:12px}
+    .footnote{font-size:13px;color:var(--muted);margin-top:12px}
+    pre{background:#0f172a;color:#e6eef8;padding:10px;border-radius:6px;overflow:auto}
+  </style>
+</head>
+<body>
+  <h2>Manage Zones</h2>
+
+  <div class="layout">
+    <div class="card" id="left">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <strong>Sites</strong>
+        <div>
+          <button id="btnNew" class="btn">New</button>
+        </div>
+      </div>
+
+      <div id="sitesList" style="margin-top:12px;max-height:72vh;overflow:auto"></div>
+
+      <div style="margin-top:12px">
+        <label class="small">Import / Export</label>
+        <input id="fileIn" type="file" accept="application/json" />
+        <div style="margin-top:6px">
+          <button id="btnImport" class="btn secondary">Import</button>
+          <button id="btnExport" class="btn secondary">Export</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" id="right">
+      <div id="editor">
+        <label>Site name</label>
+        <input id="siteName" type="text" placeholder="Friendly name (eg. Cafef)" />
+
+        <label>URL</label>
+        <input id="siteUrl" type="text" placeholder="https://example.com" />
+
+        <label>Viewport width</label>
+        <input id="viewportWidth" type="number" value="1920" />
+        <label>Viewport height</label>
+        <input id="viewportHeight" type="number" value="1080" />
+
+        <div class="zones">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <strong>Zones</strong>
+            <button id="btnAddZone" class="btn secondary">+ Add zone</button>
+          </div>
+          <div id="zonesContainer" style="margin-top:10px"></div>
+        </div>
+
+        <div class="actions">
+          <button id="btnSave" class="btn">Save</button>
+          <button id="btnDelete" class="btn secondary">Delete</button>
+          <button id="btnRaw" class="btn secondary">View JSON</button>
+        </div>
+
+        <div id="msg" class="footnote"></div>
+      </div>
+
+      <div id="rawPanel" style="display:none;margin-top:12px">
+        <label>Raw JSON</label>
+        <textarea id="rawJson" rows="12" style="width:100%"></textarea>
+        <div style="margin-top:8px">
+          <button id="btnApplyRaw" class="btn">Apply JSON</button>
+          <button id="btnCloseRaw" class="btn secondary">Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // State
+    let zonesData = [];
+    let selectedIndex = -1;
+
+    // Elements
+    const sitesList = document.getElementById('sitesList');
+    const btnNew = document.getElementById('btnNew');
+    const btnSave = document.getElementById('btnSave');
+    const btnDelete = document.getElementById('btnDelete');
+    const btnAddZone = document.getElementById('btnAddZone');
+    const btnRaw = document.getElementById('btnRaw');
+    const zonesContainer = document.getElementById('zonesContainer');
+    const siteName = document.getElementById('siteName');
+    const siteUrl = document.getElementById('siteUrl');
+    const viewportWidth = document.getElementById('viewportWidth');
+    const viewportHeight = document.getElementById('viewportHeight');
+    const msg = document.getElementById('msg');
+    const fileIn = document.getElementById('fileIn');
+    const btnImport = document.getElementById('btnImport');
+    const btnExport = document.getElementById('btnExport');
+    const rawPanel = document.getElementById('rawPanel');
+    const rawJson = document.getElementById('rawJson');
+    const btnApplyRaw = document.getElementById('btnApplyRaw');
+    const btnCloseRaw = document.getElementById('btnCloseRaw');
+
+    // Load initial
+    window.addEventListener('load', loadZones);
+
+    async function loadZones() {
+      try {
+        const r = await fetch('/api/zones');
+        if(!r.ok) throw new Error('Failed to load');
+        zonesData = await r.json();
+      } catch (e) {
+        zonesData = [];
+      }
+      renderList();
+      selectIndex(zonesData.length ? 0 : -1);
+    }
+
+    function renderList() {
+      sitesList.innerHTML = zonesData.map((z, i) => {
+        return `<div class="list-item ${i===selectedIndex? 'active':''}" data-i="${i}">
+                  <div style="font-weight:600">${escapeHtml(z.name||z.url||'Unnamed')}</div>
+                  <div class="small">${escapeHtml(z.url||'')}</div>
+                </div>`;
+      }).join('') || '<div class="small">No sites found</div>';
+
+      // attach clicks
+      Array.from(sitesList.querySelectorAll('.list-item')).forEach(el => {
+        el.onclick = () => selectIndex(Number(el.dataset.i));
+      });
+    }
+
+    function selectIndex(i) {
+      selectedIndex = i;
+      renderList();
+      if(i === -1) {
+        clearEditor();
+        return;
+      }
+      const s = zonesData[i];
+      siteName.value = s.name || '';
+      siteUrl.value = s.url || '';
+      viewportWidth.value = (s.viewport && s.viewport.width) || 1920;
+      viewportHeight.value = (s.viewport && s.viewport.height) || 1080;
+      renderZones(s.zones || []);
+      msg.textContent = '';
+    }
+
+    function clearEditor() {
+      siteName.value = '';
+      siteUrl.value = '';
+      viewportWidth.value = 1920;
+      viewportHeight.value = 1080;
+      renderZones([]);
+      msg.textContent = '';
+    }
+
+    function renderZones(list) {
+      zonesContainer.innerHTML = '';
+      list.forEach((z, idx) => addZoneRow(z, idx));
+    }
+
+    function addZoneRow(zone = {}, idx) {
+      const row = document.createElement('div');
+      row.className = 'zone-row';
+      row.innerHTML = `
+        <input data-key="name" placeholder="zone name" value="${escapeAttr(zone.name||'')}" />
+        <input data-key="selector" placeholder="CSS selector" value="${escapeAttr(zone.selector||'')}" />
+        <button class="btn secondary" data-action="remove">-</button>
+      `;
+      zonesContainer.appendChild(row);
+
+      row.querySelector('[data-action="remove"]').onclick = () => {
+        row.remove();
+      };
+    }
+
+    btnNew.onclick = () => {
+      const newSite = { name: 'New site', url: '', viewport: {width:1920,height:1080}, zones: [] };
+      zonesData.push(newSite);
+      selectIndex(zonesData.length - 1);
+      renderList();
+    };
+
+    btnAddZone.onclick = () => addZoneRow({});
+
+    btnSave.onclick = async () => {
+      // gather from editor
+      if(selectedIndex === -1) {
+        showMsg('No site selected', true);
+        return;
+      }
+      const s = zonesData[selectedIndex] || {};
+      s.name = siteName.value.trim();
+      s.url = siteUrl.value.trim();
+      s.viewport = { width: Number(viewportWidth.value) || 1920, height: Number(viewportHeight.value) || 1080 };
+      // gather zones rows
+      const rows = Array.from(zonesContainer.children);
+      s.zones = rows.map(r => {
+        const name = r.querySelector('[data-key="name"]').value.trim();
+        const selector = r.querySelector('[data-key="selector"]').value.trim();
+        return { name, selector };
+      }).filter(z => z.selector);
+
+      // validation
+      if(!s.url) { showMsg('URL is required', true); return; }
+      if(!s.zones.length) { showMsg('At least one zone with a selector is required', true); return; }
+
+      // persist
+      try {
+        const r = await fetch('/api/zones', { method: 'POST', headers: { 'Content-Type':'application/json' }, body: JSON.stringify(zonesData) });
+        if(!r.ok) throw new Error('Save failed');
+        showMsg('Saved successfully');
+        await loadZones();
+      } catch (e) {
+        showMsg('Save failed: '+e.message, true);
+      }
+    };
+
+    btnDelete.onclick = async () => {
+      if(selectedIndex === -1) return showMsg('No site selected', true);
+      if(!confirm('Delete this site?')) return;
+      zonesData.splice(selectedIndex,1);
+      try {
+        const r = await fetch('/api/zones', { method: 'POST', headers: { 'Content-Type':'application/json' }, body: JSON.stringify(zonesData) });
+        if(!r.ok) throw new Error('Delete failed');
+        showMsg('Deleted');
+        await loadZones();
+      } catch (e) { showMsg('Delete failed: '+e.message, true); }
+    };
+
+    btnRaw.onclick = () => {
+      rawJson.value = JSON.stringify(zonesData, null, 2);
+      rawPanel.style.display = 'block';
+      document.getElementById('editor').style.display = 'none';
+    };
+
+    btnCloseRaw.onclick = () => {
+      rawPanel.style.display = 'none';
+      document.getElementById('editor').style.display = 'block';
+    };
+
+    btnApplyRaw.onclick = async () => {
+      try {
+        const parsed = JSON.parse(rawJson.value);
+        if(!Array.isArray(parsed)) throw new Error('JSON must be an array of sites');
+        zonesData = parsed;
+        const r = await fetch('/api/zones', { method: 'POST', headers: { 'Content-Type':'application/json' }, body: JSON.stringify(zonesData) });
+        if(!r.ok) throw new Error('Save failed');
+        showMsg('Applied raw JSON and saved');
+        rawPanel.style.display = 'none';
+        document.getElementById('editor').style.display = 'block';
+        await loadZones();
+      } catch (e) { showMsg('Apply failed: '+e.message, true); }
+    };
+
+    btnImport.onclick = () => {
+      if(!fileIn.files.length) return showMsg('Choose a file first', true);
+      const f = fileIn.files[0];
+      const reader = new FileReader();
+      reader.onload = async (ev) => {
+        try {
+          const parsed = JSON.parse(ev.target.result);
+          if(!Array.isArray(parsed)) throw new Error('Imported JSON must be an array of sites');
+          zonesData = parsed;
+          const r = await fetch('/api/zones', { method: 'POST', headers: { 'Content-Type':'application/json' }, body: JSON.stringify(zonesData) });
+          if(!r.ok) throw new Error('Save failed');
+          showMsg('Imported and saved');
+          await loadZones();
+        } catch (e) { showMsg('Import failed: '+e.message, true); }
+      };
+      reader.readAsText(f);
+    };
+
+    btnExport.onclick = () => {
+      const blob = new Blob([JSON.stringify(zonesData, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = 'zones.json'; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+    };
+
+    // helper: escape
+    function escapeHtml(s){ return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+    function escapeAttr(s){ return (s||'').replace(/"/g,'&quot;'); }
+
+    function showMsg(t, isErr){ msg.textContent = t; msg.style.color = isErr ? 'crimson' : 'green'; setTimeout(()=>{ msg.textContent=''; }, 5000); }
+
+    // clicking a list item will update the editor fields when selected; watch for dynamic rows removal
+    sitesList.addEventListener('click', (ev)=>{
+      const el = ev.target.closest('.list-item');
+      if(!el) return; selectIndex(Number(el.dataset.i));
+    });
+
+    // update selection when editor changes
+    [siteName, siteUrl, viewportWidth, viewportHeight].forEach(el=>el.addEventListener('input', ()=>{
+      if(selectedIndex === -1) return; // lazy update only when saved
+    }));
+  </script>
+</body>
+</html>

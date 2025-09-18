@@ -1,0 +1,191 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Ad Check Dashboard</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    :root{--bd:#e5e7eb;--muted:#6b7280}
+    body{font-family:system-ui,Arial;margin:16px;color:#111827;background:#f9fafb}
+    h2{margin:8px 0 16px}
+    .grid{display:grid;gap:16px}
+    .grid.cols{grid-template-columns:repeat(auto-fit,minmax(280px,1fr))}
+    .card{border:1px solid var(--bd);border-radius:12px;padding:16px;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,0.05)}
+    table{border-collapse:collapse;width:100%}
+    th,td{border:1px solid var(--bd);padding:8px;font-size:14px}
+    th{background:#f3f4f6;text-align:left}
+    .PASS{color:#0a7a2f;font-weight:600}
+    .WARN{color:#a97200;font-weight:600}
+    .FAIL{color:#b00020;font-weight:600}
+    img{max-width:420px;height:auto;border:1px solid var(--bd);border-radius:8px;margin-top:6px}
+    select{padding:6px 8px}
+    .muted{color:var(--muted);font-size:13px}
+    h3{margin-top:0;margin-bottom:12px}
+  </style>
+</head>
+<body>
+  <h2>Ad Check Dashboard</h2>
+
+  <div class="grid cols">
+    <div class="card" style="max-width:420px">
+      <div>
+        <label>Từ ngày:</label>
+        <select id="fromSel"></select>
+      </div>
+      <div style="margin-top:8px">
+        <label>Đến ngày:</label>
+        <select id="toSel"></select>
+      </div>
+      <div style="margin-top:8px">
+        <label>Site:</label>
+        <select id="siteSel"></select>
+      </div>
+      <div class="muted" style="margin-top:8px">Chọn khoảng ngày và site. Chọn “Tất cả” để xem tổng hợp.</div>
+    </div>
+
+    <div class="card"><canvas id="chartPWF" height="120"></canvas></div>
+    <div class="card"><canvas id="chartTopErr" height="120"></canvas></div>
+    <div class="card">
+      <h3>Thống kê lượt bot chạy hôm nay</h3>
+      <table id="tblToday">
+        <thead><tr><th>Ngày</th><th>Lượt chạy</th><th>PASS</th><th>FAIL</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="grid cols" style="margin-top:16px">
+    <div class="card">
+      <div id="summary"></div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:16px">
+    <h3>Chi tiết lỗi</h3>
+    <table id="tbl">
+      <thead><tr><th>Ngày/Giờ</th><th>Site</th><th>Zone</th><th>Trạng thái</th><th>Lý do</th><th>Diện tích</th><th>% trắng</th><th>Ảnh</th><th>URL</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script>
+    const fromSel = document.getElementById('fromSel');
+    const toSel   = document.getElementById('toSel');
+    const siteSel = document.getElementById('siteSel');
+    const tBody   = document.querySelector('#tbl tbody');
+    const todayBody = document.querySelector('#tblToday tbody');
+    const summaryDiv = document.getElementById('summary');
+
+    let cPWF, cTop, dates = [];
+
+    const viMap = {
+      "NO_AREA_OR_NOT_VISIBLE": "Zero-Size Ad",
+      "WHITE_OVER_80_PERCENT": "Blank Ad",
+      "ADS_REMOVED_BY_BROWSER": "Ad Blocked",
+      "SLOW_LOAD": "Slow Load",
+      "MISPLACEMENT": "Misplacement",
+      "PAGE_LOAD_FAILED": "Page Load Failed",
+      "UNKNOWN": "Không xác định"
+    };
+    function viReason(r){ return viMap[r] || r || "Không xác định"; }
+    function pad(n){ return n.toString().padStart(2,'0'); }
+    function formatDateStr(d){ if(!/^\d{8}$/.test(d)) return d; return `${d.slice(6,8)}/${d.slice(4,6)}/${d.slice(0,4)}`; }
+    function formatDateTime(ts){ if(!ts) return ''; const t=new Date(ts); return `${pad(t.getDate())}/${pad(t.getMonth()+1)}/${t.getFullYear()} ${pad(t.getHours())}:${pad(t.getMinutes())}`; }
+
+    async function loadDates(){
+      const r = await fetch('/api/dates'); dates = await r.json();
+      const opts = dates.map(d=>`<option value="${d}">${formatDateStr(d)}</option>`).join('');
+      fromSel.innerHTML = opts; toSel.innerHTML = opts;
+      if(dates.length){ fromSel.value=dates[dates.length-1]; toSel.value=dates[0]; await loadSitesRange(); }
+    }
+    async function loadSitesRange(){
+      const q=`from=${fromSel.value}&to=${toSel.value}`;
+      const r=await fetch(`/api/sites-range?${q}`); 
+      const sites = await r.json();
+      
+      // Sử dụng Set để loại bỏ trùng lặp
+      const uniqueSites = [...new Set(sites)].sort();
+      
+      // Tạo options cho select
+      siteSel.innerHTML = `
+        <option value="all">Tất cả</option>
+        ${uniqueSites.map(s => `<option value="${s}">${s}</option>`).join('')}
+      `;
+      
+      await renderReportRange();
+    }
+    function buildImgTag(p){ if(!p) return ''; const webPath='/'+p.replace(/\\/g,'/'); return `<a href="${webPath}" target="_blank">xem ảnh</a><br><img src="${webPath}" />`; }
+
+    async function renderReportRange(){
+      const from=fromSel.value,to=toSel.value,site=siteSel.value;
+      const q=`from=${from}&to=${to}&site=${encodeURIComponent(site)}`;
+      const r=await fetch(`/api/report-range?${q}`); const data=await r.json();
+
+      const c=data.summary||{PASS:0,WARN:0,FAIL:0};
+      const total=c.PASS+c.WARN+c.FAIL;
+      const errors=c.WARN+c.FAIL;
+      const lastRun=data.runAt||(data.items||[]).map(x=>x.ts).sort().slice(-1)[0]||'';
+
+      summaryDiv.innerHTML=`
+        <div><b>${site==='all'?'Tổng hợp nhiều site':data.url}</b></div>
+        <div>Khoảng ngày: <b>${formatDateStr(from)}</b> → <b>${formatDateStr(to)}</b></div>
+        <div>Lần chạy gần nhất: <b>${formatDateTime(lastRun)}</b></div>
+        <div style="margin-top:4px">Tổng slot: <b>${total}</b> · PASS: <span class="PASS">${c.PASS}</span> · WARN: <span class="WARN">${c.WARN}</span> · FAIL: <span class="FAIL">${c.FAIL}</span></div>
+      `;
+
+      // Biểu đồ PASS/WARN/FAIL
+      const ctx1=document.getElementById('chartPWF').getContext('2d');
+      if(cPWF) cPWF.destroy();
+      cPWF=new Chart(ctx1,{type:"bar",
+        data:{labels:["PASS","WARN","FAIL"],datasets:[{label:"Slots",data:[c.PASS,c.WARN,c.FAIL],backgroundColor:["#10b981","#f59e0b","#ef4444"]}]},
+        options:{plugins:{legend:{display:false}},scales:{y:{beginAtZero:true}}}
+      });
+
+      // Biểu đồ chi tiết lỗi
+      const problemItems=(data.items||[]).filter(x=>x.status!=="PASS");
+      const reasonCount={};
+      for(const it of problemItems){ const key=it.reason||"UNKNOWN"; reasonCount[key]=(reasonCount[key]||0)+1; }
+      const sorted=Object.entries(reasonCount).sort((a,b)=>b[1]-a[1]);
+      const ctx2=document.getElementById('chartTopErr').getContext('2d');
+      if(cTop) cTop.destroy();
+      cTop=new Chart(ctx2,{type:"bar",
+        data:{labels:sorted.map(x=>viReason(x[0])),datasets:[{label:"Số lượng lỗi",data:sorted.map(x=>x[1]),backgroundColor:["#f87171","#60a5fa","#fbbf24","#34d399","#a78bfa","#f472b6"]}]},
+        options:{plugins:{legend:{display:false}},scales:{y:{beginAtZero:true}}}
+      });
+
+      // Bảng chi tiết lỗi
+      problemItems.sort((a,b)=>(a.ts||'').localeCompare(b.ts||'')).reverse();
+      const rows=problemItems.map(x=>{
+        const img=x.evidence?.screenshot||x.evidence?.viewportScreenshot||"";
+        const siteText=x.site || "";
+        return `<tr>
+          <td>${formatDateTime(x.ts)}</td>
+          <td>${site==='all'?siteText:""}</td>
+          <td>${x.zone}</td>
+          <td class="${x.status}">${x.status}</td>
+          <td>${viReason(x.reason)}</td>
+          <td>${x.area??""}</td>
+          <td>${x.white!=null?(x.white*100).toFixed(1)+'%':""}</td>
+          <td>${buildImgTag(img)}</td>
+          <td><a href="${x.site}" target="_blank">mở site</a></td>
+        </tr>`;
+      }).join('');
+      tBody.innerHTML=rows||'<tr><td colspan="9">Không có lỗi</td></tr>';
+
+      // Bảng thống kê bot chạy hôm nay
+      const today=ymd(new Date());
+      const todayItems=(data.items||[]).filter(x=>x.date===today);
+      const todayPass=todayItems.filter(x=>x.status==="PASS").length;
+      const todayFail=todayItems.filter(x=>x.status==="FAIL").length;
+      todayBody.innerHTML=`<tr><td>${formatDateStr(today)}</td><td>${todayItems.length}</td><td class="PASS">${todayPass}</td><td class="FAIL">${todayFail}</td></tr>`;
+    }
+
+    function ymd(d){return d.toISOString().slice(0,10).replace(/-/g,"");}
+    fromSel.addEventListener('change',loadSitesRange);
+    toSel.addEventListener('change',loadSitesRange);
+    siteSel.addEventListener('change',renderReportRange);
+    loadDates();
+  </script>
+</body>
+</html>
